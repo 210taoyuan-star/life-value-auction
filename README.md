@@ -23,7 +23,9 @@ npm run dev
 
 ## 部署
 
-目前正式遊戲維持在 ChatGPT Sites 託管，並使用其 D1 資料庫。這個 GitHub 儲存庫用於保存與管理原始碼；單靠 GitHub Pages 無法執行多人房間所需的 API 與共享資料庫。
+遊戲前端由 GitHub Pages 發布：<https://210taoyuan-star.github.io/life-value-auction/>。多人房間 API 與共享 D1 資料庫仍由 ChatGPT Sites 託管，因此 GitHub Pages 網址可以開啟遊戲，但不直接保存房間資料。
+
+推送到 `main` 後，GitHub Actions 會執行 `npm ci`、`npm run build:pages`，再發布 `dist-pages/`。前端從 GitHub Pages 呼叫目前的遊戲 API；Worker 只允許這個 Pages 網域的跨來源請求。
 
 ## 技術
 
