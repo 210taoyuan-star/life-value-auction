@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `auction_result_once_per_item` ON `auction_results` (`room_id`,`item_index`);
