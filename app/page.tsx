@@ -3,6 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ITEMS } from "../lib/items";
 
+declare global {
+  interface Window {
+    __GAME_API_BASE_URL__?: string;
+  }
+}
+
 type Player = { id: string; name: string; remaining: number; spent: number; isHost: boolean; ready: boolean };
 type RoomState = {
   room: { code: string; status: "lobby" | "allocation" | "auction" | "finished"; itemIndex: number; currentPrice: number; leaderId: string | null; leaderName: string | null; deadlineAt: number | null; hardDeadlineAt: number | null; version: number; item: (typeof ITEMS)[number] | null };
@@ -12,6 +18,13 @@ type RoomState = {
   items: typeof ITEMS;
 };
 const money = (value: number) => `${(value / 10_000).toLocaleString("zh-TW")} 萬`;
+function apiUrl(path: string) {
+  const base = typeof window === "undefined" ? "" : window.__GAME_API_BASE_URL__ ?? "";
+  return `${base}${path}`;
+}
+function homePath() {
+  return window.location.pathname.startsWith("/life-value-auction") ? "/life-value-auction/" : "/";
+}
 async function readJson<T extends object>(response: Response): Promise<T & { error?: string }> {
   return response.json() as Promise<T & { error?: string }>;
 }
@@ -49,7 +62,7 @@ export default function Home() {
   const refresh = useCallback(async () => {
     if (!code) return;
     try {
-      const response = await fetch(`/api/rooms/${code}?playerId=${encodeURIComponent(playerId)}`, { cache: "no-store" });
+      const response = await fetch(apiUrl(`/api/rooms/${code}?playerId=${encodeURIComponent(playerId)}`), { cache: "no-store" });
       const data = await readJson<RoomState>(response);
       if (!response.ok) throw new Error(data.error ?? "無法讀取房間");
       setGame(data);
@@ -84,7 +97,7 @@ export default function Home() {
       if (closeAttempt.current) return;
       closeAttempt.current = true;
       try {
-        const response = await fetch(`/api/rooms/${code}/close`, {
+        const response = await fetch(apiUrl(`/api/rooms/${code}/close`), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ playerId }),
@@ -117,7 +130,7 @@ export default function Home() {
     if (!name.trim()) return setNotice("先輸入你的暱稱，再建立房間。");
     setBusy(true);
     try {
-      const response = await fetch("/api/rooms", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      const response = await fetch(apiUrl("/api/rooms"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
       const data = await readJson<{ code: string; hostKey: string; playerId: string }>(response);
       if (!response.ok) throw new Error(data.error ?? "建立房間失敗");
       rememberIdentity(data.code, data.playerId, data.hostKey);
@@ -132,7 +145,7 @@ export default function Home() {
     if (roomCode.length < 4) return setNotice("請輸入正確的房間代碼。");
     setBusy(true);
     try {
-      const response = await fetch(`/api/rooms/${roomCode}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+      const response = await fetch(apiUrl(`/api/rooms/${roomCode}`), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
       const data = await readJson<{ code: string; playerId: string }>(response);
       if (!response.ok) throw new Error(data.error ?? "加入房間失敗");
       rememberIdentity(data.code, data.playerId);
@@ -144,7 +157,7 @@ export default function Home() {
   async function hostAction(action: "allocation" | "start" | "close") {
     setBusy(true);
     try {
-      const response = await fetch(`/api/rooms/${code}/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hostKey }) });
+      const response = await fetch(apiUrl(`/api/rooms/${code}/${action}`), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hostKey }) });
       const data = await readJson<Record<string, never>>(response);
       if (!response.ok) throw new Error(data.error ?? "操作失敗");
       await refresh();
@@ -156,7 +169,7 @@ export default function Home() {
     if (allocations.reduce((sum, amount) => sum + amount, 0) !== 100) return;
     setBusy(true);
     try {
-      const response = await fetch(`/api/rooms/${code}/allocate`, {
+      const response = await fetch(apiUrl(`/api/rooms/${code}/allocate`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ playerId, amounts: allocations.map((amount) => amount * 10_000) }),
@@ -177,7 +190,7 @@ export default function Home() {
     if (!playerId) return;
     setBusy(true);
     try {
-      const response = await fetch(`/api/rooms/${code}/bid`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ playerId, increment }) });
+      const response = await fetch(apiUrl(`/api/rooms/${code}/bid`), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ playerId, increment }) });
       const data = await readJson<Record<string, never>>(response);
       if (!response.ok) throw new Error(data.error ?? "出價失敗");
       await refresh();
@@ -186,7 +199,9 @@ export default function Home() {
   }
 
   async function copyInvite() {
-    const invite = `${window.location.origin}/?room=${code}`;
+    const inviteUrl = new URL(homePath(), window.location.origin);
+    inviteUrl.searchParams.set("room", code);
+    const invite = inviteUrl.toString();
     try {
       await navigator.clipboard.writeText(invite);
       setCopied(true);
@@ -229,7 +244,7 @@ export default function Home() {
   const everyoneReady = game.players.length >= 2 && game.players.every((player) => player.ready);
   return (
     <main className="app-shell game-shell">
-      <div className="topline game-topline"><button className="wordmark-button" onClick={() => { setCode(""); setGame(null); window.history.replaceState({}, "", "/"); }}>人生價值拍賣會</button><div className="room-pill"><span className="live-dot" />房間 {game.room.code}</div><button className="share-button" onClick={copyInvite}>{copied ? "已複製連結" : "邀請朋友"}</button></div>
+      <div className="topline game-topline"><button className="wordmark-button" onClick={() => { setCode(""); setGame(null); window.history.replaceState({}, "", homePath()); }}>人生價值拍賣會</button><div className="room-pill"><span className="live-dot" />房間 {game.room.code}</div><button className="share-button" onClick={copyInvite}>{copied ? "已複製連結" : "邀請朋友"}</button></div>
       <div className="game-layout">
         <section className="main-game">
           {game.room.status === "lobby" && <section className="panel lobby-panel">
