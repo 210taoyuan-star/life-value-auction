@@ -210,6 +210,18 @@ export default function Home() {
     } catch { setNotice(`請複製這個房間連結：${invite}`); }
   }
 
+  function exitGame() {
+    const confirmed = window.confirm("確定要退出遊戲並返回首頁嗎？\n你的玩家資料會保留在房間，之後可透過邀請連結重新加入。");
+    if (!confirmed) return;
+    setCode("");
+    setPlayerId("");
+    setHostKey("");
+    setCodeInput("");
+    setGame(null);
+    setNotice("");
+    window.history.replaceState({}, "", homePath());
+  }
+
   if (code && !game) return <main className="app-shell centered"><section className="panel loading-panel"><span className="sparkle">✦</span><h1>正在連接遊戲房間</h1><p>{notice || `房間代碼 ${code}`}</p><button className="button secondary" onClick={() => { setCode(""); setGame(null); }}>返回首頁</button></section></main>;
 
   if (!game) return (
@@ -245,7 +257,7 @@ export default function Home() {
   const everyoneReady = game.players.length >= 2 && game.players.every((player) => player.ready);
   return (
     <main className="app-shell game-shell">
-      <div className="topline game-topline"><button className="wordmark-button" onClick={() => { setCode(""); setGame(null); window.history.replaceState({}, "", homePath()); }}>人生價值拍賣會</button><div className="room-pill"><span className="live-dot" />房間 {game.room.code}</div><button className="share-button" onClick={copyInvite}>{copied ? "已複製連結" : "邀請朋友"}</button></div>
+      <div className="topline game-topline"><button className="wordmark-button" onClick={() => { setCode(""); setGame(null); window.history.replaceState({}, "", homePath()); }}>人生價值拍賣會</button><div className="room-pill"><span className="live-dot" />房間 {game.room.code}</div><div className="game-actions"><button className="share-button" onClick={copyInvite}>{copied ? "已複製連結" : "邀請朋友"}</button><button className="exit-button" onClick={exitGame}>退出遊戲</button></div></div>
       <div className="game-layout">
         <section className="main-game">
           {game.room.status === "lobby" && <section className="panel lobby-panel">
