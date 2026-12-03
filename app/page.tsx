@@ -75,7 +75,8 @@ export default function Home() {
   const savedAllocationKey = game?.allocation?.join(",") ?? "none";
   useEffect(() => {
     if (game?.allocation) setAllocations(game.allocation.map((amount) => amount / 10_000));
-  }, [savedAllocationKey]);
+    else if (game?.room.status === "allocation") setAllocations(Array(12).fill(0));
+  }, [savedAllocationKey, game?.room.status]);
 
   useEffect(() => {
     if (!code) return;
@@ -154,7 +155,7 @@ export default function Home() {
     finally { setBusy(false); }
   }
 
-  async function hostAction(action: "allocation" | "start" | "close") {
+  async function hostAction(action: "allocation" | "start" | "close" | "restart") {
     setBusy(true);
     try {
       const response = await fetch(apiUrl(`/api/rooms/${code}/${action}`), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hostKey }) });
@@ -262,7 +263,9 @@ export default function Home() {
           {game.room.status === "allocation" && <section className="panel allocation-panel">
             <div className="status-label"><span className="status-circle waiting" />預算分配</div>
             <h1>把 100 萬分給你重視的人生</h1>
-            <p className="allocation-intro">請分配 12 項願望的預算，總額要剛好 100 萬。這份計畫不會限制你之後出價；拍賣結束後，可以比較計畫和實際選擇。</p>
+            <p className="allocation-intro">請分配 12 項願望的預算，總額要剛好 100 萬。拍賣開始前，朋友仍可透過房間連結加入；新加入的人也要完成分配，主持人才可以開始拍賣。</p>
+            <button className="button outline" onClick={copyInvite}>{copied ? "連結已複製" : "邀請朋友加入"}</button>
+            <p className="allocation-intro">這份計畫不會限制你之後出價；拍賣結束後，可以比較計畫和實際選擇。</p>
             <div className="allocation-tools"><button className="button outline" onClick={() => setAllocations(Array.from({ length: 12 }, (_, index) => index < 4 ? 9 : 8))}>平均分配</button><button className="button text-button" onClick={() => setAllocations(Array(12).fill(0))}>清除重填</button></div>
             <div className="allocation-list">{ITEMS.map((item, index) => <label className="allocation-item" key={item.value}>
               <span className="allocation-index">{String(index + 1).padStart(2, "0")}</span>
@@ -299,7 +302,7 @@ export default function Home() {
             <div className="final-results"><strong className="overview-title">拍賣得標總覽</strong><div className="overview-head"><span>人生項目</span><span>得標者</span><span>成交金額</span></div>{ITEMS.map((item, index) => { const result = game.results.find((entry) => entry.itemIndex === index); return <div className="overview-row" key={item.value}><span className="overview-item"><small>{item.value}</small><strong>{item.title}</strong></span><span>{result?.winnerName ?? "未成交"}</span><strong>{result?.winnerName ? money(result.price) : "—"}</strong></div>; })}</div>
             {game.allocation && <div className="private-plan"><strong>我的預算計畫與實際選擇</strong>{ITEMS.map((item, index) => { const result = game.results.find((entry) => entry.itemIndex === index); const actual = result?.winnerId === playerId ? result.price : 0; return <div className="plan-row" key={item.value}><span>{item.value}</span><span>計畫 {money(game.allocation?.[index] ?? 0)}</span><strong>實際 {money(actual)}</strong></div>; })}</div>}
             <div className="reflection"><strong>一起聊聊</strong><p>你最想買下哪一項？預算有限時，你是怎麼做選擇的？聽完別人的分享，你對彼此多認識了什麼？</p></div>
-            {isHost && <button className="button outline full" onClick={() => window.location.reload()}>再開一場新遊戲</button>}
+            {isHost && <div className="restart-action"><p>重新開始會保留目前玩家，並把每個人的預算重設為 100 萬，清除分配與得標結果。</p><button className="button outline full" onClick={() => hostAction("restart")} disabled={busy}>{busy ? "正在重新開始…" : "同一房間重新開始"}</button></div>}
           </section>}
         </section>
 

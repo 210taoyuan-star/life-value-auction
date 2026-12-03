@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../../../db";
 import { players, results, rooms } from "../../../../db/schema";
 import { ITEMS } from "../../../../lib/items";
@@ -11,13 +11,31 @@ export async function POST(request: Request, { params }: Context) {
   const name = body.name?.trim().slice(0, 20);
   if (!name) return Response.json({ error: "請輸入暱稱。" }, { status: 400 });
   const db = getDb();
-  const [room] = await db.select().from(rooms).where(eq(rooms.id, code.toUpperCase())).limit(1);
+  const roomId = code.toUpperCase();
+  const [room] = await db.select().from(rooms).where(eq(rooms.id, roomId)).limit(1);
   if (!room) return Response.json({ error: "找不到這個房間，請確認房間代碼。" }, { status: 404 });
-  if (room.status !== "lobby") return Response.json({ error: "拍賣已開始，暫時不能加入。" }, { status: 409 });
-  const currentPlayers = await db.select({ id: players.id }).from(players).where(eq(players.roomId, room.id));
-  if (currentPlayers.length >= 30) return Response.json({ error: "房間已滿，最多 30 人。" }, { status: 409 });
   const playerId = crypto.randomUUID();
-  await db.insert(players).values({ id: playerId, roomId: room.id, name });
+  // Insert only while the room is still accepting players. The status and capacity
+  // checks happen in the same statement so a join cannot slip into a live auction.
+  const inserted = await db.insert(players).select(db.select({
+    id: sql<string>`${playerId}`,
+    roomId: rooms.id,
+    name: sql<string>`${name}`,
+    remaining: sql<number>`1000000`,
+    spent: sql<number>`0`,
+    isHost: sql<number>`0`,
+    allocationJson: sql<string | null>`NULL`,
+  }).from(rooms).where(and(
+    eq(rooms.id, roomId),
+    inArray(rooms.status, ["lobby", "allocation"]),
+    sql`(SELECT COUNT(*) FROM players WHERE room_id = ${roomId}) < 30`,
+  )).limit(1)).returning({ id: players.id });
+  if (!inserted.length) {
+    const [latestRoom] = await db.select().from(rooms).where(eq(rooms.id, roomId)).limit(1);
+    if (!latestRoom) return Response.json({ error: "找不到這個房間，請確認房間代碼。" }, { status: 404 });
+    if (!["lobby", "allocation"].includes(latestRoom.status)) return Response.json({ error: "拍賣已開始，暫時不能加入。" }, { status: 409 });
+    return Response.json({ error: "房間已滿，最多 30 人。" }, { status: 409 });
+  }
   return Response.json({ code: room.id, playerId }, { status: 201 });
 }
 
